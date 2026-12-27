@@ -4,6 +4,8 @@ Finds the AWS Lambda function that is running up a bill, then reads its logs to 
 
 ![A lens in a steel ring over a sheet of paper. The paper is printed with the name LambdaLens and rises into hills where a bill was high](docs/screenshot.jpg)
 
+**Live: [lambdalens-mu.vercel.app](https://lambdalens-mu.vercel.app)**. The demo there runs on sample data with prepared answers. It doesn't call the model.
+
 The front page is a sample bill printed on a sheet of paper. The paper rises with what each function cost in each hour. Scrolling moves a lens over it: it finds the function that grew the most, and up close its printed lines turn out to be log messages.
 
 **Stack:** Next.js, TypeScript, LangGraph, Groq (Llama 3.3 70B), AWS Athena and CloudWatch, Supabase, Upstash Vector, Three.js, Docker.
