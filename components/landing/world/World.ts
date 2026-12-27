@@ -7,8 +7,11 @@ import {
   BufferAttribute,
   BufferGeometry,
   DataTexture,
+  DataUtils,
+  HalfFloatType,
   LatheGeometry,
   LinearFilter,
+  LinearMipmapLinearFilter,
   Matrix3,
   Matrix4,
   Mesh,
@@ -16,6 +19,8 @@ import {
   PlaneGeometry,
   Quaternion,
   RedFormat,
+  RepeatWrapping,
+  RGBAFormat,
   Scene,
   ShaderMaterial,
   Vector2,
@@ -28,7 +33,7 @@ import type { Bill } from "@/lib/landing/bill";
 import { AIR_FRAGMENT, AIR_VERTEX, GLASS_FRAGMENT, GLASS_VERTEX, PAPER_FRAGMENT, PAPER_VERTEX, RING_FRAGMENT, RING_VERTEX } from "./glsl.ts";
 import { asideAt, eyeAt, farAt, lensAt, lookAt, redAt } from "./path.ts";
 import { labels, logs, name, NAME } from "./print.ts";
-import { HALF_X, HALF_Z, heightAt, hourX, HOUR, STRIP, sunlight } from "./relief.ts";
+import { HALF_X, HALF_Z, heightAt, hourX, HOUR, relief, STRIP } from "./relief.ts";
 import { clamp, step } from "./timeline.ts";
 
 export type Report = { time: number; strip: number; hour: number };
@@ -60,8 +65,8 @@ function ground() {
     const at = Array.from({ length: n + 1 }, (_, i) => -half + (2 * half * i) / n);
     return [-420, -160, -70, -36, -22, ...at, 22, 36, 70, 160, 420];
   };
-  const xs = spread(HALF_X, 140);
-  const zs = spread(HALF_Z, 132);
+  const xs = spread(HALF_X, 112);
+  const zs = spread(HALF_Z, 99);
   const points = new Float32Array(xs.length * zs.length * 3);
   zs.forEach((z, j) => xs.forEach((x, i) => points.set([x, 0, z], (j * xs.length + i) * 3)));
   const faces: number[] = [];
@@ -75,6 +80,31 @@ function ground() {
   g.setAttribute("position", new BufferAttribute(points, 3));
   g.setIndex(faces);
   return g;
+}
+
+/** The grain of the paper: soft noise that meets itself at the edges. */
+function fibre() {
+  const n = 256;
+  const cells = 16;
+  const at = (i: number, j: number) => Math.abs(Math.sin((i % cells) * 127.1 + (j % cells) * 311.7) * 43758.5453) % 1;
+  const ease = (k: number) => k * k * (3 - 2 * k);
+  const out = new Uint8Array(n * n);
+  for (let y = 0; y < n; y++)
+    for (let x = 0; x < n; x++) {
+      const [u, v] = [(x / n) * cells, (y / n) * cells];
+      const [i, j] = [Math.floor(u), Math.floor(v)];
+      const [a, b] = [ease(u - i), ease(v - j)];
+      const top = at(i, j) * (1 - a) + at(i + 1, j) * a;
+      const low = at(i, j + 1) * (1 - a) + at(i + 1, j + 1) * a;
+      out[y * n + x] = 255 * (top * (1 - b) + low * b);
+    }
+  const t = new DataTexture(out, n, n, RedFormat);
+  t.wrapS = t.wrapT = RepeatWrapping;
+  t.magFilter = LinearFilter;
+  t.minFilter = LinearMipmapLinearFilter;
+  t.generateMipmaps = true;
+  t.needsUpdate = true;
+  return t;
 }
 
 /** The glass: two shallow caps and a thin rim, with a radius of 1. */
@@ -162,7 +192,8 @@ export class World {
     const { bill } = o;
     this.costs = bill.functions.map((f) => f.hourly);
     const [w, h] = touch ? [384, 320] : [640, 512];
-    const map = new DataTexture(sunlight(this.costs, w, h), w, h, RedFormat);
+    const cells = Uint16Array.from(relief(this.costs, w, h), DataUtils.toHalfFloat);
+    const map = new DataTexture(cells, w, h, RGBAFormat, HalfFloatType);
     map.minFilter = map.magFilter = LinearFilter;
     map.needsUpdate = true;
     o.onLoad?.(0.35);
@@ -173,7 +204,8 @@ export class World {
     const usual = [...hourly].sort((a, b) => a - b)[Math.floor(hourly.length / 2) - 1];
     const high = hourly.flatMap((c, i) => (c > usual * 2 ? [i] : []));
     this.shared = {
-      uSunlit: { value: map },
+      uRelief: { value: map },
+      uFibre: { value: fibre() },
       uCosts: { value: this.costs.flat() },
       uLogs: { value: rows.map },
       uName: { value: null },
@@ -405,7 +437,7 @@ export class World {
       m.geometry?.dispose();
       for (const x of [m.material].flat()) x?.dispose?.();
     });
-    for (const k of ["uSunlit", "uLogs", "uName", "uLabels"]) this.shared[k].value?.dispose();
+    for (const k of ["uRelief", "uFibre", "uLogs", "uName", "uLabels"]) this.shared[k].value?.dispose();
     this.renderer.dispose();
   }
 }

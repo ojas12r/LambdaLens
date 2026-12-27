@@ -5,7 +5,8 @@ const f = (n: number) => n.toFixed(5);
 export const PITCH = STRIP / 20; // from one printed line to the next
 
 const BASE = /* glsl */ `
-uniform sampler2D uSunlit;
+uniform highp sampler2D uRelief; // sun, slope along x, slope along z, height
+uniform sampler2D uFibre;
 uniform float uCosts[84];
 uniform sampler2D uLogs, uName, uLabels;
 uniform float uWrong[56];
@@ -24,45 +25,39 @@ const float DOLLAR = ${f(DOLLAR)};
 const float PITCH = ${f(PITCH)};
 const float STRIP = ${f(STRIP)};
 const float CURVE = 4.2; // radius of each face of the glass, for a lens of radius 1
-const vec3 PAPER = vec3(.735, .775, .715);
-const vec3 HAZE = vec3(.800, .832, .795);
-const vec3 INK = vec3(.0055, .0155, .0120);
-const vec3 RED = vec3(.600, .0060, .0260);
+// Colours are the squares of what is seen, because finish() takes a square root.
+const vec3 PAPER = vec3(0.7621, 0.7987, 0.7437);
+const vec3 HAZE = vec3(0.8214, 0.8504, 0.8169);
+const vec3 INK = vec3(0.0043, 0.0171, 0.0126);
+const vec3 RED = vec3(0.6364, 0.0049, 0.0308);
 float hash(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
 float noise(vec2 p) {
   vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f);
   return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y);
 }
-/** What an hour costs at any x, and how fast that changes. The same sum as costAt in relief.ts. */
-vec2 costAt(float x, float strip) {
+/** What an hour costs at any x. The same sum as costAt in relief.ts. */
+float costAt(float x, float strip) {
   float h = x / HOUR + 5.5;
   int row = int(strip) * 12;
   float end = clamp(h, 0., 11.);
   float out_ = clamp(1. - abs(h - end) / .95, 0., 1.);
-  if (out_ < 1.) {
-    float c = uCosts[row + int(end + .5)];
-    return vec2(c * out_ * out_ * (3. - 2. * out_), -c * 6. * out_ * (1. - out_) * sign(h - end) / .95 / HOUR);
-  }
-  float i = min(floor(h), 10.), k = h - i;
+  float i = min(floor(end), 10.), k = end - i;
   float a = uCosts[row + int(i)], b = uCosts[row + int(i) + 1];
-  return vec2(a + (b - a) * k * k * (3. - 2. * k), (b - a) * 6. * k * (1. - k) / HOUR);
+  return (a + (b - a) * k * k * (3. - 2. * k)) * out_ * out_ * (3. - 2. * out_);
 }
-/** Height, sunlight, and the slope along x and z. */
-vec4 field(vec2 p) {
-  vec2 uv = p / vec2(${f(2 * HALF_X)}, ${f(2 * HALF_Z)}) + .5;
-  vec2 q = step(vec2(0.), uv) * step(uv, vec2(1.));
-  float sun = mix(1., texture2D(uSunlit, uv).r, q.x * q.y);
-  float s = p.y / STRIP + 3.5, i = floor(s);
-  if (i < 0. || i > 6.) return vec4(0., sun, 0., 0.);
-  vec2 c = costAt(p.x, i) * DOLLAR;
-  float a = max(sin(PI * (s - i)), 1e-4), root = sqrt(a), up = a * root;
-  return vec4(c.x * up, sun, c.y * up, c.x * 1.5 * root * cos(PI * (s - i)) * PI / STRIP);
-}
+/** The height, worked out exactly. */
 float rise(vec2 p) {
   float s = p.y / STRIP + 3.5, i = floor(s);
   if (i < 0. || i > 6.) return 0.;
   float a = max(sin(PI * (s - i)), 0.);
-  return costAt(p.x, i).x * DOLLAR * a * sqrt(a);
+  return costAt(p.x, i) * DOLLAR * a * sqrt(a);
+}
+const vec2 HALF = vec2(${f(HALF_X)}, ${f(HALF_Z)});
+/** Sun, slopes and height, from the texture. The sheet is flat and lit past its edges. */
+vec4 field(vec2 p) {
+  vec2 q = abs(p);
+  if (q.x > HALF.x || q.y > HALF.y) return vec4(1., 0., 0., 0.);
+  return textureLod(uRelief, p / HALF * .5 + .5, 0.);
 }
 /** The room: pale, brighter towards the window that the sun comes through. */
 vec3 room(vec3 d) {
@@ -87,11 +82,11 @@ vec3 past(vec3 p) {
   if (t < 0.) return vec3(1.);
   float r = length(p + SUN * t - uC) / uR;
   if (r > 1.5) return vec3(1.);
-  float soft = .012 + .030 * t / uR;
-  float ring = smoothstep(.985 - soft, .985 + soft, r) * (1. - smoothstep(1.15 - soft, 1.15 + soft, r));
-  float inside = 1. - smoothstep(1. - soft, 1. + soft, r);
+  float soft = 1. / (.018 + .045 * t / uR);
+  float ring = clamp((.0825 - abs(r - 1.0675)) * soft + .5, 0., 1.);
+  float inside = clamp((1. - r) * soft + .5, 0., 1.);
   vec3 s = max(abs(1. - t / (uR * CURVE * vec3(1.05, 1., .95))), vec3(.16));
-  vec3 spot = (1. - smoothstep(s - soft * .8, s + soft * .8, vec3(r))) / (s * s);
+  vec3 spot = clamp((s - r) * soft + .5, 0., 1.) / (s * s);
   vec3 through = .50 + .46 * min(spot, vec3(3.2));
   return mix(vec3(1.), mix(vec3(1.), through, inside) * (1. - .70 * ring), uGrow);
 }
@@ -118,8 +113,8 @@ float stamp(sampler2D map, vec2 p, vec4 box, vec2 dx, vec2 dy) {
 }
 vec3 sheet(vec3 p, vec2 dx, vec2 dy) {
   vec4 m = field(p.xz);
-  vec3 n = normalize(vec3(-m.z, 1., -m.w));
-  float lit = max(dot(n, SUN), 0.) / SUN.y * m.y;
+  vec3 n = normalize(vec3(-m.y, 1., -m.z));
+  float lit = max(dot(n, SUN), 0.) / SUN.y * m.x;
 
   // How dark the engraver would make this point.
   float printed = within(p.xz, vec4(-13.6, -9.4, 27.2, 18.0), 1.1);
@@ -134,7 +129,7 @@ vec3 sheet(vec3 p, vec2 dx, vec2 dy) {
   float row = floor(k), v = fract(k);
   // Swelling lines, and a second set across them where it is darkest.
   // On a steep face the lines would spread, so more are cut between them.
-  float steep = abs(m.w);
+  float steep = abs(m.z);
   float ink = printed > 0. ? bars(k - .5 + tone * .5, tone, w) : 0.;
   if (steep > .7) {
     ink = mix(ink, bars(k * 2. - .5 + tone * .5, tone, w * 2.), smoothstep(.7, 1.5, steep));
@@ -150,7 +145,7 @@ vec3 sheet(vec3 p, vec2 dx, vec2 dy) {
   }
 
   // Come close enough and each line is a line of log.
-  float close = smoothstep(.165, .090, max(w, max(abs(dx.x), abs(dy.x)) * 1.6 / PITCH)) * step(.001, ruled);
+  float close = smoothstep(.140, .080, max(w, max(abs(dx.x), abs(dy.x)) * 1.6 / PITCH)) * step(.001, ruled);
   float wrong = 0.;
   if (close > 0.) {
     float s = strip < 0. || strip > 6. ? mod(row, 7.) : strip;
@@ -170,11 +165,11 @@ vec3 sheet(vec3 p, vec2 dx, vec2 dy) {
 
   // Red ink for the function that was found, for as long as its spike lasted.
   float hot = step(abs(strip - uHot.x), .5) * smoothstep(-.7, .7, p.x - uHotX.x) * smoothstep(.7, -.7, p.x - uHotX.y);
-  hot *= uHot.y * smoothstep(.02, .30, m.x);
+  hot *= uHot.y * smoothstep(.02, .30, m.w);
   hot *= mix(1., mix(.0, 1., wrong), close);
   vec3 pen = mix(INK, RED, hot);
 
-  float fibre = noise(p.xz * vec2(43., 12.));
+  float fibre = texture2D(uFibre, p.xz * vec2(2.7, .75)).r;
   vec3 paper = PAPER * (.975 + .05 * fibre);
   paper *= mix(.70 + .22 * quiet, 1., smoothstep(0., .95, lit)) * (1. + .05 * smoothstep(1., 1.6, lit));
   paper *= past(p);
@@ -188,8 +183,8 @@ vec3 hazed(vec3 c, vec3 p) {
 vec4 finish(vec3 c, float a) {
   vec2 q = gl_FragCoord.xy / uView - .5;
   c *= 1. - .11 * smoothstep(.16, .78, dot(q, q) * 1.6);
-  c = mix(c, 1. - .22 * exp(-(c - .78) / .22), step(.78, c));
-  c = mix(c * 12.92, 1.055 * pow(max(c, vec3(1e-5)), vec3(1. / 2.4)) - .055, step(.0031308, c));
+  vec3 over = max(c - .78, 0.);
+  c = sqrt(min(c, .78) + over / (1. + over / .22));
   c += (hash(gl_FragCoord.xy + fract(uTime) * 61.) - .5) * .016;
   return vec4(c, a);
 }`;
@@ -253,11 +248,11 @@ vec3 land(vec3 o, vec3 d) {
   float a = max((o.y - 3.7) / -d.y, 0.), b = o.y / -d.y;
   // In front of the relief the sheet is flat, so there is nothing to look for.
   if (min(o.z + d.z * a, o.z + d.z * b) > STRIP * 3.5) return o + d * b;
-  float stepped = (b - a) / 16., t = a, last = a;
-  for (int i = 0; i < 16; i++) {
+  float stepped = (b - a) / 12., t = a, last = a;
+  for (int i = 0; i < 12; i++) {
     t += stepped;
     vec3 p = o + d * t;
-    if (p.y < rise(p.xz)) break;
+    if (p.y < field(p.xz).w) break;
     last = t;
   }
   for (int i = 0; i < 5; i++) {
@@ -289,7 +284,7 @@ void main() {
     vec3 a = uC + uTurn * (atR * uR), b = uC + uTurn * (atB * uR);
     // Both land on the slope that the green ray found.
     vec4 m = field(hit.xz);
-    vec3 up = normalize(vec3(-m.z, 1., -m.w));
+    vec3 up = normalize(vec3(-m.y, 1., -m.z));
     vec3 pr = a + red * dot(hit - a, up) / min(dot(red, up), -.12);
     vec3 pb = b + blue * dot(hit - b, up) / min(dot(blue, up), -.12);
     vec2 most = vec2(PITCH * .5);

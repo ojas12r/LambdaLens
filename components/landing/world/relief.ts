@@ -32,8 +32,8 @@ export function heightAt(costs: number[][], x: number, z: number) {
   return costAt(costs[i], x) * DOLLAR * across;
 }
 
-/** How much sun reaches each texel, from 0 to 255. Steep hills throw long shadows. */
-export function sunlight(costs: number[][], w: number, h: number) {
+/** For each texel: how much sun reaches it, the slope along x and z, and the height. */
+export function relief(costs: number[][], w: number, h: number) {
   const height = new Float32Array(w * h);
   const xAt = (i: number) => ((i + 0.5) / w) * 2 * HALF_X - HALF_X;
   const zAt = (j: number) => ((j + 0.5) / h) * 2 * HALF_Z - HALF_Z;
@@ -55,7 +55,7 @@ export function sunlight(costs: number[][], w: number, h: number) {
   const [cw, ch] = [(2 * HALF_X) / w, (2 * HALF_Z) / h];
   const STEP = 0.16;
   const [dx, dy, dz] = [(SUN[0] * STEP) / cw, SUN[1] * STEP, (SUN[2] * STEP) / ch];
-  const out = new Uint8Array(w * h);
+  const out = new Float32Array(w * h * 4);
   for (let j = 0; j < h; j++)
     for (let i = 0; i < w; i++) {
       const y = height[j * w + i];
@@ -64,7 +64,8 @@ export function sunlight(costs: number[][], w: number, h: number) {
         const clear = y + dy * k - between(i + dx * k, j + dz * k);
         light = Math.min(light, 0.5 + (clear * 5) / (k * STEP));
       }
-      out[j * w + i] = 255 * smooth(clamp(light));
+      const [across, along] = [at(i + 1, j) - at(i - 1, j), at(i, j + 1) - at(i, j - 1)];
+      out.set([smooth(clamp(light)), across / (2 * cw), along / (2 * ch), y], (j * w + i) * 4);
     }
   return out;
 }
