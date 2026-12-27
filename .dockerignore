@@ -10,4 +10,5 @@ Dockerfile
 .env*.local
 .env
 .dockerignore
-scripts/localstack
+scripts/localstack/*
+!scripts/localstack/data

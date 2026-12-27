@@ -193,7 +193,7 @@ export function SetupForm({ initialMode }: SetupFormProps) {
               <div className="rounded-lg border border-amber-500/20 bg-amber-500/5 px-4 py-3">
                 <p className="flex items-start gap-2 text-xs leading-relaxed text-amber-300/80">
                   <Lock className="w-4 h-4 mt-0.5 flex-shrink-0" />
-                  <span>Credentials are stored in encrypted, HTTP-only cookies and are never persisted to any database. They are cleared when you disconnect.</span>
+                  <span>Your keys are kept in HTTP-only cookies in this browser for a week, or until you disconnect. They are not encrypted, so use a read-only key.</span>
                 </p>
               </div>
             </div>
@@ -242,7 +242,7 @@ export function SetupForm({ initialMode }: SetupFormProps) {
               <div className="rounded-lg border border-amber-500/20 bg-amber-500/5 px-4 py-3">
                 <p className="flex items-start gap-2 text-xs leading-relaxed text-amber-300/80">
                   <Lock className="w-4 h-4 mt-0.5 flex-shrink-0" />
-                  <span>Your token is stored in an HTTP-only cookie and never logged or persisted to disk.</span>
+                  <span>Your token is kept in an HTTP-only cookie in this browser for a week, or until you disconnect.</span>
                 </p>
               </div>
             </div>
@@ -264,7 +264,7 @@ export function SetupForm({ initialMode }: SetupFormProps) {
               </p>
               <ul className="mt-4 space-y-1.5 text-left text-sm text-slate-400 max-w-xs mx-auto">
                 <li className="flex items-center gap-2">
-                  <span className="text-aegis-400">✓</span> 5 sample
+                  <span className="text-aegis-400">✓</span> 6 sample
                   anomalies with investigations
                 </li>
                 <li className="flex items-center gap-2">

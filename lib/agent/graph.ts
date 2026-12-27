@@ -6,16 +6,20 @@ import { AgentState } from "./state";
 import { tools } from "./tools";
 import { DETECTIVE_SYSTEM_PROMPT } from "./prompts";
 
-const model = new ChatGroq({
-  model: "llama-3.3-70b-versatile",
-  temperature: 0,
-  apiKey: process.env.GROQ_API_KEY,
-}).bindTools(tools);
+// Made on first use, so the site builds and the demo runs without a Groq key.
+const makeModel = () =>
+  new ChatGroq({
+    model: "llama-3.3-70b-versatile",
+    temperature: 0,
+    apiKey: process.env.GROQ_API_KEY,
+  }).bindTools(tools);
+let model: ReturnType<typeof makeModel> | undefined;
 
 async function agentNode(
   state: typeof AgentState.State
 ): Promise<Partial<typeof AgentState.State>> {
   const systemMessage = new SystemMessage(DETECTIVE_SYSTEM_PROMPT);
+  model ??= makeModel();
   const response = await model.invoke([systemMessage, ...state.messages]);
 
   // Extract root cause from the final response if available

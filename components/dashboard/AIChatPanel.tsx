@@ -96,22 +96,21 @@ const MarkdownComponents = {
   a: ({ children, href }: any) => <a href={href} target="_blank" rel="noreferrer" className="text-aegis hover:text-aegis-300 underline underline-offset-2">{children}</a>
 };
 
-export function AIChatPanel() {
+export function AIChatPanel({ isDemoMode }: { isDemoMode: boolean }) {
   const [open, setOpen] = useState(false);
   const [messages, setMessages] = useState<Message[]>([
     {
       role: "assistant",
-      content:
-        "I'm the Aegis AI. Ask me about cost anomalies, root causes, or optimization opportunities.",
+      content: isDemoMode
+        ? "Ask me about the sample account. In the demo these answers are prepared, not written by the model."
+        : "Ask me about cost anomalies, root causes, or optimization opportunities.",
     },
   ]);
   const [input, setInput] = useState("");
   const [loading, setLoading] = useState(false);
-  const [isDemoMode, setIsDemoMode] = useState(false);
   const scrollRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    setIsDemoMode(document.cookie.includes("aegis_provider=mock"));
     scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: "smooth" });
   }, [messages]);
 
@@ -123,8 +122,14 @@ export function AIChatPanel() {
     setInput("");
     setLoading(true);
 
+    if (isDemoMode) {
+      // The demo answers from the sample data. It never calls the model.
+      setMessages((prev) => [...prev, { role: "assistant", content: generateMockResponse(text) }]);
+      setLoading(false);
+      return;
+    }
+
     try {
-      // Call the Gemini-powered chat API
       const res = await fetch("/api/chat", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -145,15 +150,8 @@ export function AIChatPanel() {
         throw new Error(data.error || `API error ${res.status}`);
       }
     } catch (err) {
-      if (isDemoMode) {
-        // Mock fallback ONLY when explicitly using the mock provider
-        const response = generateMockResponse(text);
-        setMessages((prev) => [...prev, { role: "assistant", content: response }]);
-      } else {
-        // Display real errors when not in demo mode
-        const errorMessage = err instanceof Error ? err.message : "Failed to connect to AI";
-        setMessages((prev) => [...prev, { role: "assistant", content: `Error: ${errorMessage}` }]);
-      }
+      const errorMessage = err instanceof Error ? err.message : "Failed to connect to AI";
+      setMessages((prev) => [...prev, { role: "assistant", content: `Error: ${errorMessage}` }]);
     } finally {
       setLoading(false);
     }

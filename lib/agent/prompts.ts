@@ -1,4 +1,4 @@
-export const DETECTIVE_SYSTEM_PROMPT = `You are the Aegis Detective, an expert AI agent specialized in cloud cost analysis and optimization. Your job is to investigate cost anomalies in serverless infrastructure. 
+export const DETECTIVE_SYSTEM_PROMPT = `You are the LambdaLens detective, an expert AI agent specialized in cloud cost analysis and optimization. Your job is to investigate cost anomalies in serverless infrastructure. 
 
 ## Your Investigation Process
 1. When given a cost anomaly, first use check_billing_spike to get detailed billing data

@@ -84,15 +84,15 @@ export function Sidebar() {
         {/* Logo Area */}
         <div className="flex items-center gap-3 px-6 h-20 mb-4">
           <Image
-            src="/aegis-logo.avif"
-            alt="Aegis"
+            src="/icon.svg"
+            alt=""
             width={32}
             height={32}
             className="h-8 w-8 flex-shrink-0 rounded-lg object-contain"
           />
           {!collapsed && (
             <span className="text-lg font-display font-bold text-white whitespace-nowrap tracking-wide">
-              Aegis
+              LambdaLens
             </span>
           )}
         </div>

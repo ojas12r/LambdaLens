@@ -12,8 +12,6 @@ module.exports = {
       fontFamily: {
         sans: ['var(--font-pjs)', 'sans-serif'],
         display: ['var(--font-outfit)', 'sans-serif'],
-        cal: ['"Cal Sans"', 'sans-serif'],
-        gnomon: ['var(--font-gnomon)', 'sans-serif'],
       },
       colors: {
         aegis: {

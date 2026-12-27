@@ -107,7 +107,7 @@ export default async function DashboardPage() {
 
   return (
     <main className="min-h-screen p-6 lg:p-8 max-w-screen-2xl mx-auto">
-      <SSEAutoRefresh />
+      {provider !== "mock" && <SSEAutoRefresh />}
       {/* Mode Banner */}
       <div className="mb-6">
         <ModeBanner provider={provider} />
@@ -116,7 +116,7 @@ export default async function DashboardPage() {
       {/* Header */}
       <header className="mb-8 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-display font-bold text-white mt-2">Welcome Back, Aegis Admin</h1>
+          <h1 className="text-2xl font-display font-bold text-white mt-2">Overview</h1>
         </div>
         <div className="flex items-center gap-4">
           <button className="text-slate-500 hover:text-white transition-colors">

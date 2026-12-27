@@ -11,6 +11,7 @@ import {
 } from "@aws-sdk/client-s3";
 import { cookies } from "next/headers";
 import type { CostSpike } from "../types";
+import { findSpike, parseCurCsv } from "./spikes";
 
 function getAwsConfig() {
   const config: any = { region: process.env.AWS_REGION ?? "us-east-1" };
@@ -62,27 +63,6 @@ const POLL_INTERVAL_MS = 2_000;
 //  Reads the CUR CSV from S3, parses it, and computes spikes in-process.
 // ════════════════════════════════════════════════════════════
 
-interface CurRow {
-  resourceId: string;
-  cost: number;
-  timestamp: Date;
-  productCode: string;
-}
-
-function parseCurCsv(csv: string): CurRow[] {
-  const lines = csv.trim().split("\n");
-  // Skip header row
-  return lines.slice(1).map((line) => {
-    const [resourceId, cost, timestamp, productCode] = line.split(",");
-    return {
-      resourceId: resourceId.trim(),
-      cost: parseFloat(cost.trim()),
-      timestamp: new Date(timestamp.trim()),
-      productCode: productCode.trim(),
-    };
-  });
-}
-
 async function queryLocalCostData(hoursNum: number): Promise<CostSpike | null> {
   const s3 = buildS3Client();
   const bucket = "finops-athena-results";
@@ -100,56 +80,15 @@ async function queryLocalCostData(hoursNum: number): Promise<CostSpike | null> {
     return null;
   }
 
-  const rows = parseCurCsv(csvText);
-  const lambdaRows = rows.filter((r) => r.productCode === "AWSLambda");
-
-  // Use the most recent timestamp in the data as "now" reference
-  // (the CSV has fixed dates, so using Date.now() would never match)
-  const maxTimestamp = Math.max(...lambdaRows.map((r) => r.timestamp.getTime()));
-  const currentPeriodStart = maxTimestamp - hoursNum * 60 * 60 * 1000;
-  const previousPeriodStart = currentPeriodStart - hoursNum * 60 * 60 * 1000;
-
-  // Group by resource: current period vs previous period
-  const currentCosts = new Map<string, number>();
-  const previousCosts = new Map<string, number>();
-
-  for (const row of lambdaRows) {
-    const ts = row.timestamp.getTime();
-    if (ts >= currentPeriodStart && ts <= maxTimestamp) {
-      currentCosts.set(row.resourceId, (currentCosts.get(row.resourceId) ?? 0) + row.cost);
-    } else if (ts >= previousPeriodStart && ts < currentPeriodStart) {
-      previousCosts.set(row.resourceId, (previousCosts.get(row.resourceId) ?? 0) + row.cost);
-    }
-  }
-
-  // Find the biggest spike
-  let bestSpike: CostSpike | null = null;
-  let bestPct = 0;
-
-  for (const [resourceId, currentCost] of currentCosts.entries()) {
-    if (currentCost <= 1.0) continue;
-
-    const prevCost = previousCosts.get(resourceId) ?? 0;
-    const pctIncrease = prevCost > 0
-      ? ((currentCost - prevCost) / prevCost) * 100
-      : 100;
-
-    if (pctIncrease >= 50 && pctIncrease > bestPct) {
-      bestPct = pctIncrease;
-      const functionName = resourceId.includes("function:")
-        ? resourceId.split("function:")[1]
-        : resourceId;
-
-      bestSpike = {
-        functionName,
-        percentage: Math.round(pctIncrease),
-        arn: resourceId,
-        currentCost: Math.round(currentCost * 100) / 100,
-        previousCost: Math.round(prevCost * 100) / 100,
-        timestamp: new Date().toISOString(),
-      };
-    }
-  }
+  const spike = findSpike(parseCurCsv(csvText), hoursNum);
+  const bestSpike: CostSpike | null = spike && {
+    functionName: spike.functionName,
+    percentage: Math.round(spike.percent),
+    arn: spike.resourceId,
+    currentCost: Math.round(spike.current * 100) / 100,
+    previousCost: Math.round(spike.previous * 100) / 100,
+    timestamp: new Date().toISOString(),
+  };
 
   if (bestSpike) {
     console.info(
