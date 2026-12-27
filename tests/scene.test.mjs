@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { test } from "node:test";
-import { asideAt, eyeAt, farAt, lensAt, lookAt, redAt } from "../components/landing/world/path.ts";
-import { DOLLAR, heightAt, HOUR, hourX, STRIP, stripZ } from "../components/landing/world/relief.ts";
-import { chapterTime } from "../components/landing/world/timeline.ts";
-import { readBill } from "../lib/landing/bill.ts";
-import { LINES_EACH, LOGS } from "../lib/landing/logs.ts";
+import { asideAt, eyeAt, farAt, lensAt, lookAt, redAt } from "../components/landing/path.ts";
+import { DOLLAR, heightAt, HOUR, hourX, STRIP, stripZ } from "../components/scene/relief.ts";
+import { chapterTime } from "../components/scene/timeline.ts";
+import { readBill } from "../lib/bill/bill.ts";
+import { LINES_EACH, LOGS } from "../lib/bill/logs.ts";
 
 const read = (path) => readFile(new URL(path, import.meta.url), "utf8");
 const bill = readBill(await read("../scripts/localstack/data/cost_and_usage_report.csv"));

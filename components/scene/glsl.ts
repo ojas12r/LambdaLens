@@ -13,11 +13,13 @@ uniform float uWrong[56];
 uniform vec4 uNameAt;
 uniform vec2 uHot;      // the strip that was found, and how red it is
 uniform vec2 uHotX;     // where its spike starts and ends
+uniform float uNow;     // nothing is printed after this x yet
+uniform vec3 uSpans;    // two spans marked along the front edge: from, between, to
 uniform float uRows, uAspect, uTime, uSplit, uHaze, uQuiet, uTags;
 uniform vec3 uC, uAxis; // the lens: its middle, its axis
 uniform float uR, uGrow; // its radius, and how far it has come into view
-uniform vec2 uView;
-uniform float uPixel;
+uniform vec2 uView, uQuietAt;
+uniform float uPixel, uCorner;
 const vec3 SUN = vec3(${SUN.map(f).join(",")});
 const float PI = 3.14159265;
 const float HOUR = ${f(HOUR)};
@@ -45,19 +47,23 @@ float costAt(float x, float strip) {
   float a = uCosts[row + int(i)], b = uCosts[row + int(i) + 1];
   return (a + (b - a) * k * k * (3. - 2. * k)) * out_ * out_ * (3. - 2. * out_);
 }
+/** 1 where the bill is printed already, 0 where it is not. */
+float printedBy(float x) { return smoothstep(uNow + .7, uNow - .7, x); }
 /** The height, worked out exactly. */
 float rise(vec2 p) {
   float s = p.y / STRIP + 3.5, i = floor(s);
   if (i < 0. || i > 6.) return 0.;
   float a = max(sin(PI * (s - i)), 0.);
-  return costAt(p.x, i) * DOLLAR * a * sqrt(a);
+  return costAt(p.x, i) * DOLLAR * a * sqrt(a) * printedBy(p.x);
 }
 const vec2 HALF = vec2(${f(HALF_X)}, ${f(HALF_Z)});
 /** Sun, slopes and height, from the texture. The sheet is flat and lit past its edges. */
 vec4 field(vec2 p) {
   vec2 q = abs(p);
   if (q.x > HALF.x || q.y > HALF.y) return vec4(1., 0., 0., 0.);
-  return textureLod(uRelief, p / HALF * .5 + .5, 0.);
+  vec4 m = textureLod(uRelief, p / HALF * .5 + .5, 0.);
+  float k = printedBy(p.x);
+  return vec4(mix(1., m.x, k), m.yzw * k);
 }
 /** The room: pale, brighter towards the window that the sun comes through. */
 vec3 room(vec3 d) {
@@ -118,9 +124,10 @@ vec3 sheet(vec3 p, vec2 dx, vec2 dy) {
 
   // How dark the engraver would make this point.
   float printed = within(p.xz, vec4(-13.6, -9.4, 27.2, 18.0), 1.1);
+  printed *= printedBy(p.x);
   float shade = 1. - smoothstep(0., 1.02, lit);
   float tone = (.10 + .74 * shade - .05 * smoothstep(1., 1.5, lit)) * printed;
-  float word = stamp(uName, p.xz, uNameAt, dx, dy);
+  float word = uNameAt.z > 0. ? stamp(uName, p.xz, uNameAt, dx, dy) : 0.;
   float ruled = max(printed, word);
 
   float strip = floor(p.z / STRIP + 3.5);
@@ -163,6 +170,15 @@ vec3 sheet(vec3 p, vec2 dx, vec2 dy) {
   }
   if (uTags > 0. && (abs(p.x) > 12.9 || p.z > 8.05)) ink = max(ink, stamp(uLabels, p.xz, vec4(${LABELS.map(f).join(",")}), dx, dy) * uTags);
 
+  if (uSpans.z > uSpans.x && p.z > 9.1 && p.z < 9.62) {
+    // The span before is hatched and the latest one is solid.
+    float here = step(uSpans.x + .1, p.x) * step(p.x, uSpans.z - .1);
+    float last = step(uSpans.y + .1, p.x), first = step(p.x, uSpans.y - .1);
+    float slant = (p.x + p.z) / .30;
+    float ws = clamp((abs(dx.x) + abs(dy.x) + abs(dx.y) + abs(dy.y)) / .30, .01, 60.);
+    ink = max(ink, here * max(last, first * bars(slant, .42, ws)));
+  }
+
   // Red ink for the function that was found, for as long as its spike lasted.
   float hot = step(abs(strip - uHot.x), .5) * smoothstep(-.7, .7, p.x - uHotX.x) * smoothstep(.7, -.7, p.x - uHotX.y);
   hot *= uHot.y * smoothstep(.02, .30, m.w);
@@ -203,10 +219,10 @@ varying vec3 vP;
 void main() {
   // Where the words stand, the print steps back.
   vec2 q = gl_FragCoord.xy / uView;
-  quiet = uQuiet * (uView.x > uView.y * .9 ? smoothstep(.66, .36, q.x) : smoothstep(.40, .56, q.y));
-  // And under the reading in the lower left corner, always.
+  quiet = uQuiet * (uView.x > uView.y * .9 ? smoothstep(uQuietAt.x, uQuietAt.y, q.x) : smoothstep(.40, .56, q.y));
+  // And under a reading in the lower left corner.
   vec2 corner = smoothstep(vec2(90.), vec2(0.), gl_FragCoord.xy / uPixel - vec2(265., 70.));
-  quiet = max(quiet, corner.x * corner.y);
+  quiet = max(quiet, corner.x * corner.y * uCorner);
   gl_FragColor = finish(hazed(sheet(vP, dFdx(vP.xz), dFdy(vP.xz)), vP), 1.);
 }`;
 

@@ -1,0 +1,83 @@
+:root {
+  --paper: #dfe4dd;
+  --ink: #111d18;
+  --soft: #46554d;
+  --red: #c00f2d;
+  --side: clamp(20px, 3.4vw, 56px);
+}
+* {
+  box-sizing: border-box;
+  min-width: 0;
+}
+body {
+  margin: 0;
+  background: var(--paper);
+  color: var(--ink);
+  font:
+    430 18px/1.45 "Host Grotesk Variable",
+    "Helvetica Neue",
+    sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+h1,
+h2,
+p,
+ul,
+dl,
+dd {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+a {
+  color: inherit;
+  text-underline-offset: 0.18em;
+  text-decoration-thickness: 1px;
+}
+b {
+  font-weight: 640;
+}
+button,
+input {
+  font: inherit;
+  color: inherit;
+}
+button {
+  cursor: pointer;
+}
+code {
+  font-family: "Sometype Mono Variable", ui-monospace, Consolas, monospace;
+}
+:focus-visible {
+  outline: 2px solid var(--red);
+  outline-offset: 4px;
+}
+::selection {
+  background: var(--red);
+  color: #fff;
+}
+.sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.brand {
+  font-size: 24px;
+  font-weight: 640;
+  letter-spacing: -0.045em;
+}
+.go {
+  padding: 11px 18px;
+  border: 0;
+  background: var(--ink);
+  color: #fff;
+  font-weight: 600;
+  text-decoration: none;
+}
+.go:hover {
+  background: var(--red);
+}

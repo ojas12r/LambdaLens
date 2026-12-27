@@ -4,7 +4,7 @@ Finds the AWS Lambda function that is running up a bill, then reads its logs to 
 
 ![A lens in a steel ring over a sheet of paper. The paper is printed with the name LambdaLens and rises into hills where a bill was high](docs/screenshot.jpg)
 
-**Live: [lambdalens-mu.vercel.app](https://lambdalens-mu.vercel.app)**. The demo there runs on sample data with prepared answers. It doesn't call the model.
+**Live: [lambdalens-mu.vercel.app](https://lambdalens-mu.vercel.app)**. The demo there runs the real check on a sample bill. Its explanations were written in advance, and it doesn't call the model.
 
 The front page is a sample bill printed on a sheet of paper. The paper rises with what each function cost in each hour. Scrolling moves a lens over it: it finds the function that grew the most, and up close its printed lines turn out to be log messages.
 
@@ -49,11 +49,24 @@ lib/ingest/cloudwatch.ts  ->
 npm test
 ```
 
-They check the rule for a spike, that every number on the front page comes from the sample bill, and that every log line printed there is one that the seed script writes.
+They check the rule for a spike, that every number on the front page comes from the sample bill, that every log line printed there is one that the seed script writes, and that every function that can jump in the demo has an explanation that matches its logs.
 
 ## The front page
 
-It is one Three.js scene in `components/landing/world`, with no models or images. The bill is read by the same code that finds spikes. The lens bends each ray of light at both of its faces and follows it to the paper, so what it magnifies is drawn sharp instead of enlarged. Scroll position sets the time and time sets everything else, so scrolling back shows the same picture. With reduced motion, or without WebGL or JavaScript, the page shows the same words with still pictures.
+It is one Three.js scene in `components/scene`, with no models or images. The bill is read by the same code that finds spikes. The lens bends each ray of light at both of its faces and follows it to the paper, so what it magnifies is drawn sharp instead of enlarged. Scroll position sets the time and time sets everything else, so scrolling back shows the same picture. With reduced motion, or without WebGL or JavaScript, the page shows the same words with still pictures.
+
+## The demo
+
+`/dashboard` shows the same sheet, with controls beside it. The check for a spike runs in the browser: move the hour or the number of hours to compare, and it runs again on the sample bill. Hours that have not come yet are blank paper. Opening a function brings the lens down to its logs, next to the likely cause and the fix.
+
+With an account connected, the same page reads its saved hourly costs and reports from Supabase, and questions go to the model.
+
+```
+components/scene    the sheet, the lens and the renderer, used by both pages
+components/landing  the front page: scroll position to camera
+components/desk     the demo: controls to camera
+lib/bill            the bill, the check at a given hour, and the prepared explanations
+```
 
 ## Limits
 

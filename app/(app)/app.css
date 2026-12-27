@@ -1,0 +1,529 @@
+.link {
+  padding: 0;
+  border: 0;
+  background: none;
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.18em;
+}
+.link:hover,
+.top a:hover {
+  color: var(--red);
+}
+h1 {
+  font-weight: 560;
+  font-size: clamp(32px, 3vw, 52px);
+  line-height: 1;
+  letter-spacing: -0.045em;
+  text-wrap: balance;
+}
+h1:focus {
+  outline: none;
+}
+h1 em {
+  color: var(--red);
+  font-style: normal;
+}
+.keep {
+  white-space: nowrap;
+}
+h2 {
+  font-weight: 600;
+  font-size: 19px;
+  line-height: 1.25;
+  letter-spacing: -0.015em;
+}
+p {
+  max-width: 52ch;
+  text-wrap: pretty;
+}
+p em {
+  color: var(--red);
+  font-style: normal;
+  font-weight: 640;
+}
+.note {
+  color: var(--soft);
+  font-size: 16px;
+}
+.error {
+  color: var(--red);
+}
+fieldset {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+legend {
+  padding: 0;
+}
+
+.top {
+  position: absolute;
+  z-index: 5;
+  inset: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 16px var(--side);
+  min-height: 64px;
+}
+.top a {
+  text-decoration: none;
+}
+.top .side {
+  display: flex;
+  gap: clamp(14px, 1.8vw, 28px);
+  padding: 8px 14px;
+  margin-right: -14px;
+}
+/* Up close the print runs under the links, so they get paper of their own. */
+body:has(.desk.close) .top .side {
+  background: var(--paper);
+}
+.top .account {
+  color: var(--soft);
+}
+
+/* The sheet lies behind the page. The words stand on its blank left side. */
+.sheet {
+  position: fixed;
+  inset: 0;
+}
+.sheet canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  transition: opacity 0.7s;
+}
+.ready .sheet canvas {
+  opacity: 1;
+}
+.sheet .reading {
+  position: absolute;
+  right: var(--side);
+  bottom: 22px;
+  display: grid;
+  gap: 2px;
+  min-width: 250px;
+  padding: 12px 16px 14px;
+  opacity: 0;
+  pointer-events: none;
+}
+.close .reading {
+  background: var(--paper);
+}
+.ready .reading:not(:empty) {
+  opacity: 1;
+}
+.reading b {
+  font-size: clamp(28px, 2.5vw, 42px);
+  font-weight: 580;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.045em;
+  line-height: 1;
+}
+.panel {
+  position: relative;
+  box-sizing: content-box;
+  width: clamp(380px, 31vw, 520px);
+  padding: 96px 0 72px var(--side);
+  scroll-margin-top: 0;
+}
+.panel > * + *,
+.closer > * + * {
+  margin-top: 18px;
+}
+
+.panel .controls {
+  display: grid;
+  gap: 18px;
+  margin-top: 28px;
+}
+.controls label b {
+  font-variant-numeric: tabular-nums;
+}
+.controls .ends {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  color: var(--soft);
+  font-size: 16px;
+  font-variant-numeric: tabular-nums;
+}
+input[type="range"] {
+  display: block;
+  width: 100%;
+  height: 40px;
+  margin: 0;
+  appearance: none;
+  background: none;
+  cursor: grab;
+}
+input[type="range"]:active {
+  cursor: grabbing;
+}
+input[type="range"]::-webkit-slider-runnable-track {
+  height: 14px;
+  background: repeating-linear-gradient(90deg, var(--ink) 0 1.5px, transparent 1.5px calc((100% - 1.5px) / 10));
+}
+input[type="range"]::-moz-range-track {
+  height: 14px;
+  background: repeating-linear-gradient(90deg, var(--ink) 0 1.5px, transparent 1.5px calc((100% - 1.5px) / 10));
+}
+/* The handle is the lens */
+input[type="range"]::-webkit-slider-thumb {
+  width: 30px;
+  height: 30px;
+  margin-top: -8px;
+  appearance: none;
+  border: 5px solid var(--ink);
+  border-radius: 50%;
+  background: #f4f6f3;
+}
+input[type="range"]::-moz-range-thumb {
+  box-sizing: border-box;
+  width: 30px;
+  height: 30px;
+  border: 5px solid var(--ink);
+  border-radius: 50%;
+  background: #f4f6f3;
+}
+input[type="range"]:focus-visible {
+  outline-offset: 0;
+}
+.spans {
+  display: flex;
+  margin-top: 8px;
+}
+.spans label {
+  position: relative;
+}
+.spans input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.spans span {
+  display: block;
+  min-width: 54px;
+  padding: 9px 14px;
+  border: 1px solid var(--ink);
+  margin-right: -1px;
+  text-align: center;
+}
+.spans input:hover:enabled + span {
+  background: #fff8;
+}
+.spans input:checked + span {
+  background: var(--ink) !important;
+  color: #fff;
+}
+.spans input:disabled {
+  cursor: default;
+}
+.spans input:disabled + span {
+  border-color: #111d1840;
+  color: #111d1870;
+}
+.spans input:focus-visible + span {
+  outline: 2px solid var(--red);
+  outline-offset: 3px;
+}
+
+table {
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+th {
+  font-weight: inherit;
+  text-align: left;
+}
+.functions {
+  width: 100%;
+  font-size: 16px;
+}
+.panel .functions {
+  margin-top: 28px;
+}
+.functions th,
+.functions td {
+  padding: 8px 0 8px 12px;
+  border-top: 1px solid #111d1833;
+  text-align: right;
+  white-space: nowrap;
+}
+.functions th:first-child {
+  padding-left: 0;
+  text-align: left;
+}
+.functions thead th {
+  border: 0;
+  color: var(--soft);
+  font-size: 15px;
+}
+.functions tbody tr {
+  cursor: pointer;
+}
+.functions tbody tr:hover {
+  background: #fff7;
+}
+.functions button {
+  padding: 0;
+  border: 0;
+  background: none;
+  text-align: left;
+}
+.functions tbody tr:hover button {
+  text-decoration: underline;
+  text-underline-offset: 0.18em;
+}
+.functions .spike {
+  font-weight: 640;
+}
+.functions .found {
+  color: var(--red);
+  font-weight: 640;
+}
+/* The same marks as on the front edge of the sheet */
+.key {
+  display: inline-block;
+  width: 20px;
+  height: 8px;
+  margin-right: 7px;
+}
+.key.before {
+  background: repeating-linear-gradient(-45deg, var(--ink) 0 1.5px, transparent 1.5px 4px);
+}
+.key.after {
+  background: var(--ink);
+}
+.flat .key {
+  display: none;
+}
+summary {
+  width: fit-content;
+  cursor: pointer;
+}
+.scroll {
+  margin-top: 12px;
+  overflow-x: auto;
+}
+.hourly table {
+  font-size: 15px;
+}
+.hourly th,
+.hourly td {
+  padding: 6px 12px 6px 0;
+  border-top: 1px solid #111d1833;
+  text-align: right;
+  white-space: nowrap;
+}
+.hourly th:first-child {
+  position: sticky;
+  left: 0;
+  background: var(--paper);
+  text-align: left;
+}
+
+/* One function, up close */
+.closer section > * + *,
+.closer .facts {
+  margin-top: 8px;
+}
+.closer section,
+.closer .facts {
+  margin-top: 26px;
+}
+.closer ol:not(.run-steps) {
+  margin-bottom: 0;
+  padding-left: 1.2em;
+}
+.closer ol:not(.run-steps) li + li {
+  margin-top: 8px;
+}
+.facts {
+  display: grid;
+  gap: 14px;
+}
+.facts dt {
+  font-weight: 600;
+}
+.lines {
+  overflow-wrap: anywhere;
+  font:
+    15px/1.45 "Sometype Mono Variable",
+    ui-monospace,
+    monospace;
+}
+.lines li {
+  padding: 7px 0;
+  border-top: 1px solid #111d1833;
+}
+.run-steps {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 16px;
+}
+.run-steps li {
+  display: grid;
+  grid-template-columns: 8.2em 1fr 9em;
+  align-items: center;
+  gap: 12px;
+  padding: 5px 0;
+}
+.run-steps li > :last-child {
+  font-variant-numeric: tabular-nums;
+}
+.track {
+  position: relative;
+  height: 14px;
+  border-bottom: 1px solid #111d1833;
+}
+.track i {
+  position: absolute;
+  inset: 0 auto 0 0;
+  min-width: 2px;
+  background: var(--ink);
+}
+.late-step .track i {
+  background: var(--red);
+}
+.markdown {
+  max-width: 56ch;
+  overflow-wrap: anywhere;
+}
+.markdown > * + * {
+  margin-top: 10px;
+}
+.markdown ul,
+.markdown ol {
+  padding-left: 1.2em;
+  list-style: revert;
+}
+.ask form {
+  display: flex;
+}
+.ask input {
+  flex: 1;
+}
+.ask input,
+.fields input,
+.fields select {
+  padding: 11px 14px;
+  border: 1px solid var(--ink);
+  border-radius: 0;
+  background: #f4f6f3;
+  color: inherit;
+  font: inherit;
+}
+
+.empty,
+.setup {
+  max-width: 620px;
+  padding: 150px var(--side) 80px;
+}
+.empty > * + *,
+.setup form > * + * {
+  margin-top: 22px;
+}
+.reports li {
+  padding: 12px 0;
+  border-top: 1px solid #111d1833;
+}
+.fields {
+  display: grid;
+  gap: 18px;
+}
+.fields label {
+  display: grid;
+  gap: 6px;
+}
+.fields ::placeholder {
+  color: #5c6a63;
+}
+.setup .error:empty {
+  display: none;
+}
+button:disabled {
+  cursor: default;
+  opacity: 0.65;
+}
+
+.flat .sheet {
+  display: none;
+}
+.flat .panel {
+  width: auto;
+  max-width: 760px;
+}
+
+@media (max-width: 899px) {
+  .sheet {
+    position: sticky;
+    z-index: 2;
+    top: 0;
+    height: 46svh;
+    inset: auto;
+    top: 0;
+    border-bottom: 1px solid #111d1833;
+    background: var(--paper);
+  }
+  .sheet canvas {
+    touch-action: pan-y;
+  }
+  .sheet .reading {
+    right: auto;
+    left: 0;
+    bottom: 0;
+    min-width: 0;
+    padding: 8px 14px 10px var(--side);
+  }
+  .panel {
+    box-sizing: border-box;
+    width: auto;
+    padding: 26px var(--side) 60px;
+    scroll-margin-top: 46svh;
+  }
+  .top {
+    padding-block: 10px;
+    min-height: 52px;
+  }
+  .close .reading {
+    display: flex;
+    align-items: baseline;
+    gap: 10px;
+    padding-block: 6px 8px;
+  }
+  .close .reading b {
+    font-size: 19px;
+    letter-spacing: -0.02em;
+  }
+}
+@media (max-width: 480px) {
+  .top .account {
+    display: none;
+  }
+  .functions {
+    font-size: 16px;
+  }
+  .functions th,
+  .functions td {
+    padding-left: 10px;
+  }
+  .functions th:first-child {
+    white-space: normal;
+  }
+  .key {
+    display: none;
+  }
+  .run-steps li {
+    grid-template-columns: 7em 1fr 4em;
+  }
+}

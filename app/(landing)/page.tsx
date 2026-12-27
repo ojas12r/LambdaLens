@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { Landing } from "@/components/landing/Landing";
-import { readBill } from "@/lib/landing/bill";
+import { readBill } from "@/lib/bill/bill";
 
 export const dynamic = "force-static";
 

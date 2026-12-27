@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { test } from "node:test";
 import { compareWindows, findSpike, isSpike, parseCurCsv } from "../lib/ingest/spikes.ts";
-import { readBill } from "../lib/landing/bill.ts";
+import { readBill } from "../lib/bill/bill.ts";
 
 const csv = await readFile(new URL("../scripts/localstack/data/cost_and_usage_report.csv", import.meta.url), "utf8");
 const rows = parseCurCsv(csv);

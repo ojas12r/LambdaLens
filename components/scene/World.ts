@@ -1,7 +1,6 @@
 /**
- * The page is one sheet of paper: a sample AWS bill, printed as an engraving, with a lens over it.
- * Scrolling sets the time and the time sets everything else, so scrolling back shows the same picture.
- * Only the lens's slight drift and its lean towards the pointer run on their own.
+ * One sheet of paper: an AWS bill, printed as an engraving, with a lens over it. The page says where the
+ * camera and the lens are, through `shot`. Only the lens's slight drift runs on its own.
  */
 import {
   BufferAttribute,
@@ -17,6 +16,7 @@ import {
   Mesh,
   PerspectiveCamera,
   PlaneGeometry,
+  Raycaster,
   Quaternion,
   RedFormat,
   RepeatWrapping,
@@ -29,17 +29,22 @@ import {
   WebGLRenderer,
   type IUniform,
 } from "three";
-import type { Bill } from "@/lib/landing/bill";
+import type { Bill } from "@/lib/bill/bill";
 import { AIR_FRAGMENT, AIR_VERTEX, GLASS_FRAGMENT, GLASS_VERTEX, PAPER_FRAGMENT, PAPER_VERTEX, RING_FRAGMENT, RING_VERTEX } from "./glsl.ts";
-import { asideAt, eyeAt, farAt, lensAt, lookAt, redAt } from "./path.ts";
+import type { Shot, View } from "./shot.ts";
 import { labels, logs, name, NAME } from "./print.ts";
 import { HALF_X, HALF_Z, heightAt, hourX, HOUR, relief, STRIP } from "./relief.ts";
-import { clamp, step } from "./timeline.ts";
 
-export type Report = { time: number; strip: number; hour: number };
+export type Report = { strip: number; hour: number };
 export type Options = {
   canvas: HTMLCanvasElement;
   bill: Bill;
+  /** The next picture. `calm` means that nothing has moved since the last one. */
+  shot: (dt: number, view: View) => Shot & { calm?: boolean };
+  /** Whether the name lies in front of the bill, with room for a reading in the lower left corner. */
+  title: boolean;
+  /** Which names and costs to print beside the bill. */
+  print: "both" | "names" | "hours";
   onFrame: (r: Report) => void;
   onLoad?: (part: number) => void;
 };
@@ -154,8 +159,8 @@ export class World {
   private glass: Mesh;
   private frameRing: Mesh;
   private costs: number[][];
-  private time = 0;
-  private goal = 0;
+  private picture!: Shot;
+  private spike: [number, number, number];
   private pointer = new Vector2();
   private lean = new Vector2();
   private frame = 0;
@@ -172,6 +177,7 @@ export class World {
   private width = 1;
   private height = 1;
   private look = new Vector3();
+  private ray = new Raycaster();
   private under = [0, 0];
   private turn = new Quaternion();
   private matrix = new Matrix4();
@@ -199,10 +205,11 @@ export class World {
     o.onLoad?.(0.35);
 
     const rows = logs(bill, touch);
-    const strip = bill.functions.findIndex((f) => f.name === bill.found);
+    const strip = Math.max(0, bill.functions.findIndex((f) => f.name === bill.found));
     const { hourly } = bill.functions[strip];
     const usual = [...hourly].sort((a, b) => a - b)[Math.floor(hourly.length / 2) - 1];
     const high = hourly.flatMap((c, i) => (c > usual * 2 ? [i] : []));
+    this.spike = [strip, hourX(high[0] ?? 0, hourly.length) - HOUR / 2, hourX(high[high.length - 1] ?? 0, hourly.length) + HOUR / 2];
     this.shared = {
       uRelief: { value: map },
       uFibre: { value: fibre() },
@@ -210,23 +217,27 @@ export class World {
       uLogs: { value: rows.map },
       uName: { value: null },
       uNameAt: { value: new Vector4() },
-      uLabels: { value: labels(bill, touch) },
+      uLabels: { value: labels(bill, touch, o.print) },
       uWrong: { value: rows.wrong },
       uRows: { value: rows.rows },
       uAspect: { value: rows.aspect },
       uHot: { value: new Vector2(strip, 0) },
-      uHotX: { value: new Vector2(hourX(high[0], hourly.length) - HOUR / 2, hourX(high[high.length - 1], hourly.length) + HOUR / 2) },
+      uHotX: { value: new Vector2() },
+      uNow: { value: 1e3 },
+      uSpans: { value: new Vector3() },
       uTime: { value: 0 },
       uSplit: { value: LEVELS[this.level].split },
       uHaze: { value: 0.0085 },
       uTags: { value: 1 },
       uQuiet: { value: 0 },
+      uQuietAt: { value: new Vector2() },
       uC: { value: new Vector3() },
       uAxis: { value: new Vector3(0, 1, 0) },
       uR: { value: 1 },
       uGrow: { value: 1 },
       uView: { value: new Vector2(1, 1) },
       uPixel: { value: 1 },
+      uCorner: { value: o.title ? 1 : 0 },
       uTurn: { value: new Matrix3() },
     };
     o.onLoad?.(0.6);
@@ -254,6 +265,7 @@ export class World {
   async ready() {
     await this.renderer.compileAsync(this.scene, this.camera);
     this.o.onLoad?.(0.9);
+    this.picture = this.o.shot(1e3, this.view());
     this.draw();
     this.o.onLoad?.(1);
     this.wake();
@@ -267,20 +279,17 @@ export class World {
     this.height = clientHeight || innerHeight;
     this.drawn = this.ratio;
     const tall = this.width / this.height < 0.9;
-    if (tall !== this.tall || !this.shared.uName.value) {
-      this.tall = tall;
+    if (this.o.title && (tall !== this.tall || !this.shared.uName.value)) {
       this.shared.uName.value?.dispose();
       this.shared.uName.value = name(tall);
       this.shared.uNameAt.value.fromArray(tall ? NAME.tall : NAME.wide);
     }
+    this.tall = tall;
     this.renderer.setPixelRatio(this.ratio);
     this.renderer.setSize(this.width, this.height, false);
     this.shared.uView.value.set(this.width * this.ratio, this.height * this.ratio);
     this.shared.uPixel.value = this.ratio;
     this.camera.aspect = this.width / this.height;
-    this.camera.fov = tall ? 34 : 24;
-    this.shared.uHaze.value = tall ? 0.0056 : 0.0085;
-    this.camera.updateProjectionMatrix();
     this.wake();
   };
 
@@ -289,13 +298,21 @@ export class World {
     this.pointer.set((e.clientX / this.width) * 2 - 1, (e.clientY / this.height) * 2 - 1);
   };
 
-  /** Scene time from the scroll position. */
-  seek(time: number) {
-    this.goal = time;
-    if (this.still) {
-      this.time = time;
-      this.wake();
+  /** The spot on the sheet under a point of the window, or null past its edges. */
+  pick(clientX: number, clientY: number): { x: number; z: number } | null {
+    const box = this.o.canvas.getBoundingClientRect();
+    const at = new Vector2(((clientX - box.left) / box.width) * 2 - 1, 1 - ((clientY - box.top) / box.height) * 2);
+    this.ray.setFromCamera(at, this.camera);
+    const { origin, direction } = this.ray.ray;
+    const p = new Vector3();
+    // Down through the relief in small steps. The hills are never higher than 4.
+    const end = -origin.y / direction.y;
+    for (let t = (4 - origin.y) / direction.y; t < end; t += 0.08) {
+      p.copy(direction).multiplyScalar(t).add(origin);
+      if (p.y < this.heightAt(p.x, p.z)) break;
     }
+    const half = (this.costs.length * STRIP) / 2;
+    return Math.abs(p.x) < (this.costs[0].length * HOUR) / 2 && Math.abs(p.z) < half ? { x: p.x, z: p.z } : null;
   }
 
   wake = () => {
@@ -313,13 +330,14 @@ export class World {
     this.last = now;
     if (!this.still) {
       this.shared.uTime.value += dt;
-      this.time += (this.goal - this.time) * (1 - Math.exp(-dt * 7));
       this.lean.lerp(this.pointer, 1 - Math.exp(-dt * 3));
       this.adapt(dt);
     }
+    const { calm, ...picture } = this.o.shot(this.still ? 1e3 : dt, this.view());
+    this.picture = picture;
     // With nothing but the lens's slow drift to show, every other frame is enough.
-    const calm = Math.abs(this.goal - this.time) < 1e-4 && this.lean.distanceToSquared(this.pointer) < 1e-5;
-    this.skipped = calm && !this.skipped;
+    const rest = !!calm && this.lean.distanceToSquared(this.pointer) < 1e-5;
+    this.skipped = rest && !this.skipped;
     if (!this.skipped) this.draw();
     this.frame = this.still ? 0 : requestAnimationFrame(this.tick);
   };
@@ -347,48 +365,40 @@ export class World {
     this.resize();
   }
 
-  /** For stills: an exact time, one frame, no clock. */
-  pose(time: number) {
+  private view = (): View => ({ tall: this.tall, aspect: this.width / this.height, lean: [this.lean.x, this.lean.y] });
+
+  /** For stills: one exact picture, no clock. */
+  pose(make: (view: View) => Shot) {
     cancelAnimationFrame(this.frame);
     this.frame = -1;
-    this.time = this.goal = time;
+    this.picture = make(this.view());
     this.shared.uTime.value = 0;
     this.draw();
   }
 
   private draw() {
-    const t = this.time;
+    const shot = this.picture;
     const clock = this.shared.uTime.value as number;
-    const { camera, shared, tall } = this;
-    const [ex, ey, ez] = eyeAt(t);
-    const [lx, ly, lz] = lookAt(t);
-    const [x, z, gap, radius] = lensAt(t);
-    const start = 1 - step(0.3, 0.9, t);
-
-    this.look.set(lx, ly, lz);
-    camera.position.set(ex, ey, ez);
-    // A tall window sees less from side to side, so the camera stands back and looks higher.
-    if (tall) {
-      // The whole width has to fit until the camera comes down, so narrower windows stand further back.
-      const fit = clamp(0.47 / camera.aspect, 0.8, 1.15);
-      const back = farAt(t) * (fit + (1 - fit) * step(1.95, 2.2, t));
-      camera.position.sub(this.look).multiplyScalar(back).add(this.look);
-      const [right, up] = asideAt(t);
-      camera.position.x += right;
-      this.look.x += right;
-      this.look.y += up;
-    } else if (camera.aspect < 1.6) {
-      // The scene is laid out for a window of 16 by 10. A squarer one stands back to keep its width.
-      camera.position.sub(this.look).multiplyScalar(1.6 / camera.aspect).add(this.look);
-    }
+    const { camera, shared } = this;
+    const [x, z, gap, radius] = shot.lens;
+    this.look.set(...shot.look);
+    camera.position.set(...shot.eye);
+    camera.aspect = this.width / this.height;
+    camera.fov = shot.fov;
+    if (shot.shift) camera.setViewOffset(this.width, this.height, -shot.shift * this.width, 0, this.width, this.height);
+    else camera.clearViewOffset();
+    camera.updateProjectionMatrix();
+    shared.uHaze.value = shot.haze;
+    shared.uNow.value = shot.now ?? 1e3;
+    shared.uSpans.value.set(...(shot.spans ?? [0, 0, 0]));
+    const [strip, from, to] = shot.marked ?? this.spike;
+    shared.uHotX.value.set(from, to);
     camera.lookAt(this.look);
     camera.updateMatrixWorld();
 
-    // Over the name the lens goes where the pointer goes. After that it only leans.
-    const reach = tall ? 0 : 0.3 + 6 * start;
     const lens = shared.uC.value as Vector3;
-    lens.x = x * (tall && t < 0.7 ? 0.7 : 1) + this.lean.x * reach + Math.sin(clock * 0.5) * 0.14;
-    lens.z = z + this.lean.y * reach * 0.25 + Math.cos(clock * 0.37) * 0.1;
+    lens.x = x + Math.sin(clock * 0.5) * 0.14;
+    lens.z = z + Math.cos(clock * 0.37) * 0.1;
     this.under = [lens.x, lens.z];
     lens.y = this.surface(lens.x, lens.z);
     // It stands between the eye and the spot it looks at, and faces the eye.
@@ -408,22 +418,28 @@ export class World {
       m.scale.setScalar(radius);
     }
     shared.uTurn.value.setFromMatrix4(this.matrix.makeRotationFromQuaternion(this.turn));
-    shared.uHot.value.y = redAt(t);
-    shared.uTags.value = step(0.35, 0.85, t);
-    shared.uQuiet.value = step(2.95, 3.25, t) * (1 - step(3.97, 4.15, t));
+    shared.uHot.value.set(strip, shot.red);
+    shared.uTags.value = shot.tags;
+    shared.uQuiet.value = shot.quiet;
+    shared.uQuietAt.value.set(...(shot.quietAt ?? [0.66, 0.36]));
     this.renderer.render(this.scene, camera);
     this.o.onFrame({
-      time: t,
       strip: Math.floor(this.under[1] / STRIP + this.costs.length / 2),
       hour: Math.floor(this.under[0] / HOUR + this.costs[0].length / 2),
     });
+  }
+
+  /** Height of the paper, which is flat where nothing is printed yet. The same edge as printedBy in glsl.ts. */
+  private heightAt(x: number, z: number) {
+    const k = Math.min(1, Math.max(0, ((this.shared.uNow.value as number) + 0.7 - x) / 1.4));
+    return heightAt(this.costs, x, z) * k * k * (3 - 2 * k);
   }
 
   /** The height of the paper around a spot, blended so that the lens glides over the ridges. */
   private surface(x: number, z: number) {
     let sum = 0;
     for (let i = -2; i <= 2; i++)
-      for (let j = -2; j <= 2; j++) sum += heightAt(this.costs, x + i * 0.4, z + j * 0.35);
+      for (let j = -2; j <= 2; j++) sum += this.heightAt(x + i * 0.4, z + j * 0.35);
     return sum / 25;
   }
 

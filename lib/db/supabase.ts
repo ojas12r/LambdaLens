@@ -1,6 +1,7 @@
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import type { AnomalyRecord, CostSpike } from "../types";
-import { getAthenaHourlyCosts } from "../ingest/athena";
+import { getLocalRows } from "../ingest/athena";
+import type { CurRow } from "../ingest/spikes";
 
 let _client: SupabaseClient | null = null;
 
@@ -107,30 +108,14 @@ export async function getCostSnapshots(hours = 24): Promise<any[]> {
   return data ?? [];
 }
 
-export async function getHourlyCosts(): Promise<any[]> {
-  if (process.env.USE_LOCALSTACK === "true") {
-    return await getAthenaHourlyCosts(24);
-  }
-  return [];
-}
-
-export async function getTraceSpans(): Promise<any[]> {
-  // For LocalStack without X-Ray, return an empty real trace list.
-  return [];
-}
-
-export async function getActivityFeed(): Promise<any[]> {
-  try {
-    const anomalies = await getRecentAnomalies(10);
-    return anomalies.map((a) => ({
-      id: `evt-${a.id}`,
-      type: a.status === "resolved" ? "resolved" : "anomaly_detected",
-      title: a.status === "resolved" ? "Anomaly resolved" : "Cost spike detected",
-      description: `${a.function_name} — ${a.cost_increase_pct}% increase`,
-      timestamp: a.resolved_at || a.created_at,
-      functionName: a.function_name,
-    }));
-  } catch {
-    return [];
-  }
+/** Hourly costs for the sheet: the report in LocalStack, or the snapshots that were saved. */
+export async function getCostRows(): Promise<CurRow[]> {
+  if (process.env.USE_LOCALSTACK === "true") return getLocalRows();
+  const snapshots = await getCostSnapshots(24);
+  return snapshots.map((s) => ({
+    resourceId: s.function_name,
+    cost: Number(s.cost),
+    timestamp: new Date(s.period_start),
+    productCode: "AWSLambda",
+  }));
 }

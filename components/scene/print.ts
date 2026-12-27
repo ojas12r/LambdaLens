@@ -1,7 +1,7 @@
 /** What is printed on the sheet, drawn once with the page's own fonts. */
 import { CanvasTexture, LinearFilter, LinearMipmapLinearFilter, RepeatWrapping, type Texture } from "three";
-import type { Bill } from "@/lib/landing/bill";
-import { LOGS } from "@/lib/landing/logs";
+import type { Bill } from "@/lib/bill/bill";
+import { LINES_EACH, LOGS } from "@/lib/bill/logs";
 import { hourX, stripZ } from "./relief.ts";
 
 export const SANS = '"Host Grotesk Variable"';
@@ -35,7 +35,7 @@ function texture(g: CanvasRenderingContext2D, sharp: number): Texture {
 
 /** One row for each kind of log line, repeated so that it fills the row and meets itself. */
 export function logs(bill: Bill, small: boolean) {
-  const rows = bill.functions.flatMap((f) => LOGS[f.name]);
+  const rows = bill.functions.flatMap((f) => LOGS[f.name] ?? Array(LINES_EACH).fill(f.name));
   const [w, h] = small ? [2048, 32] : [4096, 56];
   const g = board(w, h * rows.length);
   g.textBaseline = "alphabetic";
@@ -74,7 +74,7 @@ export function name(tall: boolean) {
   return texture(g, 16);
 }
 
-export function labels(bill: Bill, small: boolean) {
+export function labels(bill: Bill, small: boolean, print: "both" | "names" | "hours") {
   const [x0, z0, w] = LABELS;
   const k = (small ? 2048 : 4096) / w;
   const g = board(w * k, LABELS[3] * k);
@@ -86,9 +86,10 @@ export function labels(bill: Bill, small: boolean) {
   };
   const n = bill.functions.length;
   bill.functions.forEach((f, i) => {
-    put(f.name, -13.1, stripZ(i, n) + 0.28, 0.74, "right");
-    put(`$${f.total.toFixed(2)}`, 13.1, stripZ(i, n) + 0.28, 0.74, "left");
+    if (!f.name) return;
+    if (print !== "hours") put(f.name, -13.1, stripZ(i, n) + 0.28, 0.74, "right");
+    if (print === "both") put(`$${f.total.toFixed(2)}`, 13.1, stripZ(i, n) + 0.28, 0.74, "left");
   });
-  bill.hours.forEach((h, i) => put(h, hourX(i, bill.hours.length), 8.76, 0.5, "center"));
+  bill.hours.forEach((h, i) => (print !== "hours" || i % 2) && put(h, hourX(i, bill.hours.length), 8.76, print === "hours" ? 0.8 : 0.5, "center"));
   return texture(g, 16);
 }

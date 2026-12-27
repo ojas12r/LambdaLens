@@ -1,5 +1,21 @@
 # Changelog
 
+## 2.1
+
+The demo, rebuilt to match the front page.
+
+### Fixed
+
+1. **The demo showed figures that nothing had measured.** Its "baseline" was the cost times 0.6 plus a sine wave, a missing confidence was shown as 90%, and the health score was made up. They are gone. Every figure now comes from the sample bill.
+2. **The demo and the front page showed different bills.** Both now read the same file.
+
+### Changed
+
+- The demo runs the check for a spike in the browser, at any hour and over 1, 2, 3 or 6 hours.
+- The sheet and the lens are in the demo too. Opening a function brings the lens down to its logs.
+- The setup page matches.
+- Tailwind, Tremor and three other packages are gone.
+
 ## 2.0
 
 A new front page, and fixes found while putting the site live in December 2026.

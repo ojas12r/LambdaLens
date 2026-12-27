@@ -1,8 +1,8 @@
 "use client";
 
 import { useEffect, useRef, type CSSProperties, type ReactNode } from "react";
-import type { Bill } from "@/lib/landing/bill";
-import { FIELD } from "@/lib/landing/logs";
+import type { Bill } from "@/lib/bill/bill";
+import { FIELD } from "@/lib/bill/logs";
 import { Copy } from "./Copy";
 import { Words } from "./Words";
 
@@ -222,7 +222,7 @@ export function Landing({ bill }: { bill: Bill }) {
               <li>It reports one function at a time, even when several jump together.</li>
               <li>A function with no earlier cost counts as 100% growth, so a new one always looks like a spike.</li>
               <li>Nobody has measured how often its explanations are right.</li>
-              <li>The demo uses sample data and prepared answers. It doesn’t call the model.</li>
+              <li>The demo runs the real check on this sample bill. Its explanations were written in advance, and it doesn’t call the model.</li>
             </ul>
           </section>
 

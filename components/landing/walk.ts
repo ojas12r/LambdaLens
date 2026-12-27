@@ -1,8 +1,9 @@
 /** Joins the page to the scene: scroll in, words and the lens's reading out. */
 import Lenis from "lenis";
-import type { Bill } from "@/lib/landing/bill";
-import { MONO, SANS } from "./world/print.ts";
-import { chapterTime, clamp, step } from "./world/timeline.ts";
+import type { Bill } from "@/lib/bill/bill";
+import { shotAt } from "./path.ts";
+import { MONO, SANS } from "../scene/print.ts";
+import { chapterTime, clamp, step } from "../scene/timeline.ts";
 
 const dollars = (n: number) => `$${n.toFixed(2)}`;
 
@@ -19,7 +20,7 @@ export async function walk(root: HTMLElement, bill: Bill, onReady: () => void): 
   }));
 
   const [{ World }] = await Promise.all([
-    import("./world/World.ts"),
+    import("../scene/World.ts"),
     // The print is drawn with these, so they have to be here first.
     document.fonts.load(`640 20px ${SANS}`),
     document.fonts.load(`560 20px ${MONO}`),
@@ -35,12 +36,21 @@ export async function walk(root: HTMLElement, bill: Bill, onReady: () => void): 
     what.textContent = text || `${bill.functions.length} functions, ${bill.hours.length} hours`;
   };
 
+  // Scrolling sets the time, and the time sets everything else.
+  let time = 0;
+  let goal = 0;
   const world = new World(
     {
       canvas: root.querySelector("canvas")!,
       bill,
+      title: true,
+      print: "both",
+      shot(dt, view) {
+        time += (goal - time) * (1 - Math.exp(-dt * 7));
+        return { ...shotAt(time, view), calm: Math.abs(goal - time) < 1e-4 };
+      },
       onLoad: (part) => (load.textContent = dollars(bill.total * part)),
-      onFrame({ time, strip, hour }) {
+      onFrame({ strip, hour }) {
         page.classList.toggle("named", time > 0.75);
         page.classList.toggle("landed", time > 5.05);
         page.classList.toggle("busy", time > 3.12 && time < 4.08);
@@ -66,7 +76,9 @@ export async function walk(root: HTMLElement, bill: Bill, onReady: () => void): 
 
   const lenis = new Lenis({ lerp: 0.1, anchors: true });
   let tops: number[] = [];
-  const scroll = () => world.seek(chapterTime(tops, scrollY));
+  const scroll = () => {
+    goal = chapterTime(tops, scrollY);
+  };
   const measure = () => {
     tops = chapters.map((c) => c.offsetTop);
     tops.push(Math.max(tops[tops.length - 1] + 1, page.scrollHeight - innerHeight));

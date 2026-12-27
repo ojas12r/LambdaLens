@@ -1,29 +1,26 @@
-import type { Metadata } from "next";
-import { Plus_Jakarta_Sans, Outfit } from "next/font/google";
-import "./globals.css";
-import { ThemeProvider } from "@/components/providers/ThemeProvider";
-
-const pjs = Plus_Jakarta_Sans({ subsets: ["latin"], variable: "--font-pjs" });
-const outfit = Outfit({ subsets: ["latin"], variable: "--font-outfit" });
+import type { Metadata, Viewport } from "next";
+import "@fontsource-variable/host-grotesk/index.css";
+import "@fontsource-variable/sometype-mono/index.css";
+import "../base.css";
+import "./app.css";
 
 export const metadata: Metadata = {
-  title: "LambdaLens dashboard",
-  description: "AWS Lambda cost spikes, their logs and their likely causes.",
+  title: "LambdaLens demo",
+  description: "Move a lens over a sample AWS bill, find the function that jumped, and see why.",
   icons: "/icon.svg",
 };
+export const viewport: Viewport = { themeColor: "#dfe4dd" };
 
-export default function RootLayout({
-  children,
-}: {
-  children: React.ReactNode;
-}) {
+// Without WebGL the page is its words and its tables.
+const PLAIN = `document.createElement('canvas').getContext('webgl2') || document.documentElement.classList.add('flat')`;
+
+export default function AppLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en" className="dark scroll-smooth" suppressHydrationWarning>
-      <body className={`${pjs.variable} ${outfit.variable} font-sans antialiased bg-[#0C0C0C] text-slate-100`}>
-        <ThemeProvider attribute="class" defaultTheme="dark" enableSystem={false} disableTransitionOnChange forcedTheme="dark">
-          {children}
-        </ThemeProvider>
-      </body>
+    <html lang="en" suppressHydrationWarning>
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: PLAIN }} />
+      </head>
+      <body>{children}</body>
     </html>
   );
 }

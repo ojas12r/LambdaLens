@@ -1,5 +1,6 @@
 /** Where the camera and the lens are at each moment of the scroll. */
-import { track, type Keys } from "./timeline.ts";
+import { clamp, step, track, type Keys } from "../scene/timeline.ts";
+import type { Shot, View } from "../scene/shot.ts";
 
 type V3 = readonly [number, number, number];
 /** The spot that the lens looks at, how far it stands off from it, and its radius. */
@@ -87,3 +88,34 @@ export const asideAt = (t: number) =>
     [4.9, [1.5, 4.5]],
     [5.13, [0, 0]],
   ]);
+
+/** The whole picture at one moment of the scroll. */
+export function shotAt(t: number, { tall, aspect, lean }: View): Shot {
+  const eye = [...eyeAt(t)] as [number, number, number];
+  const look = [...lookAt(t)] as [number, number, number];
+  const [x, z, gap, radius] = lensAt(t);
+  // A tall window sees less from side to side, so the camera stands back and looks higher. The whole
+  // width has to fit until the camera comes down, so narrower windows stand further back still.
+  const fit = clamp(0.47 / aspect, 0.8, 1.15);
+  // Otherwise the scene is laid out for 16 by 10. A squarer window stands back to keep its width.
+  const back = tall ? farAt(t) * (fit + (1 - fit) * step(1.95, 2.2, t)) : Math.max(1, 1.6 / aspect);
+  for (let i = 0; i < 3; i++) eye[i] = look[i] + (eye[i] - look[i]) * back;
+  if (tall) {
+    const [right, up] = asideAt(t);
+    eye[0] += right;
+    look[0] += right;
+    look[1] += up;
+  }
+  // Over the name the lens goes where the pointer goes. After that it only leans.
+  const reach = tall ? 0 : 0.3 + 6 * (1 - step(0.3, 0.9, t));
+  return {
+    eye,
+    look,
+    lens: [x * (tall && t < 0.7 ? 0.7 : 1) + lean[0] * reach, z + lean[1] * reach * 0.25, gap, radius],
+    fov: tall ? 34 : 24,
+    haze: tall ? 0.0056 : 0.0085,
+    red: redAt(t),
+    tags: step(0.35, 0.85, t),
+    quiet: step(2.95, 3.25, t) * (1 - step(3.97, 4.15, t)),
+  };
+}

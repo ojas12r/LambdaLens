@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import "@fontsource-variable/host-grotesk/index.css";
 import "@fontsource-variable/sometype-mono/index.css";
+import "../base.css";
 import "./landing.css";
 
 export const metadata: Metadata = {

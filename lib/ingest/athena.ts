@@ -11,7 +11,7 @@ import {
 } from "@aws-sdk/client-s3";
 import { cookies } from "next/headers";
 import type { CostSpike } from "../types";
-import { findSpike, parseCurCsv } from "./spikes";
+import { findSpike, parseCurCsv, type CurRow } from "./spikes";
 
 function getAwsConfig() {
   const config: any = { region: process.env.AWS_REGION ?? "us-east-1" };
@@ -63,24 +63,24 @@ const POLL_INTERVAL_MS = 2_000;
 //  Reads the CUR CSV from S3, parses it, and computes spikes in-process.
 // ════════════════════════════════════════════════════════════
 
-async function queryLocalCostData(hoursNum: number): Promise<CostSpike | null> {
-  const s3 = buildS3Client();
-  const bucket = "finops-athena-results";
-  const key = "cur-data/cost_and_usage_report.csv";
-
-  console.info("[LocalStack] Querying cost data from S3 (Athena fallback)");
-
-  const response = await s3.send(
-    new GetObjectCommand({ Bucket: bucket, Key: key })
+/** Every row of the cost report that LocalStack holds. */
+export async function getLocalRows(): Promise<CurRow[]> {
+  const response = await buildS3Client().send(
+    new GetObjectCommand({ Bucket: "finops-athena-results", Key: "cur-data/cost_and_usage_report.csv" })
   );
+  const csv = await response.Body?.transformToString("utf-8");
+  return csv ? parseCurCsv(csv) : [];
+}
 
-  const csvText = await response.Body?.transformToString("utf-8");
-  if (!csvText) {
+async function queryLocalCostData(hoursNum: number): Promise<CostSpike | null> {
+  console.info("[LocalStack] Querying cost data from S3 (Athena fallback)");
+  const rows = await getLocalRows();
+  if (!rows.length) {
     console.warn("[LocalStack] No CSV data found in S3");
     return null;
   }
 
-  const spike = findSpike(parseCurCsv(csvText), hoursNum);
+  const spike = findSpike(rows, hoursNum);
   const bestSpike: CostSpike | null = spike && {
     functionName: spike.functionName,
     percentage: Math.round(spike.percent),
@@ -99,41 +99,6 @@ async function queryLocalCostData(hoursNum: number): Promise<CostSpike | null> {
   }
 
   return bestSpike;
-}
-
-export async function getAthenaHourlyCosts(hours = 24): Promise<{ time: string; "Cost($)": number }[]> {
-  const s3 = buildS3Client();
-  const bucket = "finops-athena-results";
-  const key = "cur-data/cost_and_usage_report.csv";
-
-  try {
-    const response = await s3.send(new GetObjectCommand({ Bucket: bucket, Key: key }));
-    const csvText = await response.Body?.transformToString("utf-8");
-    if (!csvText) return [];
-
-    const rows = parseCurCsv(csvText);
-    if (!rows.length) return [];
-    
-    const maxTimestamp = Math.max(...rows.map((r) => r.timestamp.getTime()));
-    const startTime = maxTimestamp - hours * 60 * 60 * 1000;
-
-    const hourlyMap = new Map<string, number>();
-    for (const row of rows) {
-      if (row.timestamp.getTime() >= startTime) {
-        // Group by hour
-        const hourStr = new Date(row.timestamp.setMinutes(0,0,0)).toISOString().substring(11, 16);
-        hourlyMap.set(hourStr, (hourlyMap.get(hourStr) ?? 0) + row.cost);
-      }
-    }
-
-    const result = Array.from(hourlyMap.entries())
-      .map(([time, cost]) => ({ time, "Cost($)": Math.round(cost * 100) / 100 }))
-      .sort((a, b) => a.time.localeCompare(b.time));
-
-    return result.length ? result : [];
-  } catch {
-    return [];
-  }
 }
 
 // ════════════════════════════════════════════════════════════
