@@ -28,7 +28,7 @@ export function heightAt(costs: number[][], x: number, z: number) {
   const s = z / STRIP + costs.length / 2;
   const i = Math.floor(s);
   if (i < 0 || i >= costs.length) return 0;
-  const across = Math.sin(Math.PI * (s - i)) ** 1.7;
+  const across = Math.sin(Math.PI * (s - i)) ** 1.5;
   return costAt(costs[i], x) * DOLLAR * across;
 }
 

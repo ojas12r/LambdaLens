@@ -55,13 +55,14 @@ vec4 field(vec2 p) {
   float s = p.y / STRIP + 3.5, i = floor(s);
   if (i < 0. || i > 6.) return vec4(0., sun, 0., 0.);
   vec2 c = costAt(p.x, i) * DOLLAR;
-  float a = max(sin(PI * (s - i)), 1e-4), up = pow(a, 1.7);
-  return vec4(c.x * up, sun, c.y * up, c.x * 1.7 * pow(a, .7) * cos(PI * (s - i)) * PI / STRIP);
+  float a = max(sin(PI * (s - i)), 1e-4), root = sqrt(a), up = a * root;
+  return vec4(c.x * up, sun, c.y * up, c.x * 1.5 * root * cos(PI * (s - i)) * PI / STRIP);
 }
 float rise(vec2 p) {
   float s = p.y / STRIP + 3.5, i = floor(s);
   if (i < 0. || i > 6.) return 0.;
-  return costAt(p.x, i).x * DOLLAR * pow(max(sin(PI * (s - i)), 0.), 1.7);
+  float a = max(sin(PI * (s - i)), 0.);
+  return costAt(p.x, i).x * DOLLAR * a * sqrt(a);
 }
 /** The room: pale, brighter towards the window that the sun comes through. */
 vec3 room(vec3 d) {
@@ -134,19 +135,22 @@ vec3 sheet(vec3 p, vec2 dx, vec2 dy) {
   // Swelling lines, and a second set across them where it is darkest.
   // On a steep face the lines would spread, so more are cut between them.
   float steep = abs(m.w);
-  float ink = bars(k - .5 + tone * .5, tone, w);
-  ink = mix(ink, bars(k * 2. - .5 + tone * .5, tone, w * 2.), smoothstep(.7, 1.5, steep));
-  ink = mix(ink, bars(k * 4. - .5 + tone * .5, tone, w * 4.), smoothstep(2.1, 3.4, steep));
+  float ink = printed > 0. ? bars(k - .5 + tone * .5, tone, w) : 0.;
+  if (steep > .7) {
+    ink = mix(ink, bars(k * 2. - .5 + tone * .5, tone, w * 2.), smoothstep(.7, 1.5, steep));
+    ink = mix(ink, bars(k * 4. - .5 + tone * .5, tone, w * 4.), smoothstep(2.1, 3.4, steep));
+  }
   // The name is solid, but for the hair of paper between its lines.
-  ink = mix(ink, 1. - bars(k + .5, .07, w) * .75, word);
+  if (word > 0.) ink = mix(ink, 1. - bars(k + .5, .07, w) * .75, word);
   tone = mix(tone, .955, word);
   float deep = max(tone - .52, 0.) * .75 * (1. - word);
-  float cross_ = (p.x * .8 + p.z * .6) / PITCH;
-  float wc = clamp((abs(dx.x) + abs(dy.x)) * .8 / PITCH + (abs(dx.y) + abs(dy.y)) * .6 / PITCH, .004, 60.);
-  ink = max(ink, bars(cross_, deep, wc));
+  if (deep > 0.) {
+    float wc = clamp((abs(dx.x) + abs(dy.x)) * .8 / PITCH + (abs(dx.y) + abs(dy.y)) * .6 / PITCH, .004, 60.);
+    ink = max(ink, bars((p.x * .8 + p.z * .6) / PITCH, deep, wc));
+  }
 
   // Come close enough and each line is a line of log.
-  float close = smoothstep(.125, .060, max(w, max(abs(dx.x), abs(dy.x)) * 1.6 / PITCH)) * step(.001, ruled);
+  float close = smoothstep(.165, .090, max(w, max(abs(dx.x), abs(dy.x)) * 1.6 / PITCH)) * step(.001, ruled);
   float wrong = 0.;
   if (close > 0.) {
     float s = strip < 0. || strip > 6. ? mod(row, 7.) : strip;
@@ -162,8 +166,7 @@ vec3 sheet(vec3 p, vec2 dx, vec2 dy) {
     ink = mix(ink, text * smoothstep(.0, .06, tone), close);
     wrong = uWrong[int(line)];
   }
-  float label = stamp(uLabels, p.xz, vec4(${LABELS.map(f).join(",")}), dx, dy) * uTags;
-  ink = max(ink, label);
+  if (uTags > 0. && (abs(p.x) > 12.9 || p.z > 8.05)) ink = max(ink, stamp(uLabels, p.xz, vec4(${LABELS.map(f).join(",")}), dx, dy) * uTags);
 
   // Red ink for the function that was found, for as long as its spike lasted.
   float hot = step(abs(strip - uHot.x), .5) * smoothstep(-.7, .7, p.x - uHotX.x) * smoothstep(.7, -.7, p.x - uHotX.y);
@@ -171,7 +174,7 @@ vec3 sheet(vec3 p, vec2 dx, vec2 dy) {
   hot *= mix(1., mix(.0, 1., wrong), close);
   vec3 pen = mix(INK, RED, hot);
 
-  float fibre = noise(p.xz * vec2(34., 9.)) * .5 + noise(p.zx * vec2(61., 17.)) * .5;
+  float fibre = noise(p.xz * vec2(43., 12.));
   vec3 paper = PAPER * (.975 + .05 * fibre);
   paper *= mix(.70 + .22 * quiet, 1., smoothstep(0., .95, lit)) * (1. + .05 * smoothstep(1., 1.6, lit));
   paper *= past(p);
@@ -248,8 +251,10 @@ vec3 land(vec3 o, vec3 d) {
   // Follow the ray down through the relief.
   if (d.y > -.04) return o + d * 60.;
   float a = max((o.y - 3.7) / -d.y, 0.), b = o.y / -d.y;
-  float stepped = (b - a) / 26., t = a, last = a;
-  for (int i = 0; i < 26; i++) {
+  // In front of the relief the sheet is flat, so there is nothing to look for.
+  if (min(o.z + d.z * a, o.z + d.z * b) > STRIP * 3.5) return o + d * b;
+  float stepped = (b - a) / 16., t = a, last = a;
+  for (int i = 0; i < 16; i++) {
     t += stepped;
     vec3 p = o + d * t;
     if (p.y < rise(p.xz)) break;

@@ -43,21 +43,25 @@ export type Options = {
 const LEVELS = [
   { ratio: 2, split: 1 },
   { ratio: 1.5, split: 1 },
-  { ratio: 1.2, split: 0 },
-  { ratio: 0.9, split: 0 },
+  { ratio: 1.25, split: 0 },
+  { ratio: 1, split: 0 },
+  { ratio: 0.8, split: 0 },
 ];
 /** Graphics built into a processor start a step down, so they never begin with a stutter. */
 const SMALL = /intel|iris|uhd|radeon(\(tm\))? graphics|vega \d|mali|adreno|powervr|swiftshader|llvmpipe/i;
 const UP = new Vector3(0, 1, 0);
 
-/** A flat grid, fine over the relief and coarse far away, so it reaches past the haze. */
-function ground(fine: number) {
+/**
+ * A flat grid that reaches past the haze. It only has to carry the outline of the hills, since every
+ * pixel works out its own slope. Triangles smaller than a few pixels would cost far more than they show.
+ */
+function ground() {
   const spread = (half: number, n: number) => {
     const at = Array.from({ length: n + 1 }, (_, i) => -half + (2 * half * i) / n);
     return [-420, -160, -70, -36, -22, ...at, 22, 36, 70, 160, 420];
   };
-  const xs = spread(HALF_X, Math.round(300 * fine));
-  const zs = spread(HALF_Z, Math.round(260 * fine));
+  const xs = spread(HALF_X, 140);
+  const zs = spread(HALF_Z, 132);
   const points = new Float32Array(xs.length * zs.length * 3);
   zs.forEach((z, j) => xs.forEach((x, i) => points.set([x, 0, z], (j * xs.length + i) * 3)));
   const faces: number[] = [];
@@ -133,6 +137,7 @@ export class World {
   private frames = 0;
   private ratio: number;
   private drawn = 0;
+  private skipped = false;
   private tall = false;
   private width = 1;
   private height = 1;
@@ -151,7 +156,7 @@ export class World {
     const gl = r.getContext();
     const card = gl.getExtension("WEBGL_debug_renderer_info");
     const chip = card ? String(gl.getParameter(card.UNMASKED_RENDERER_WEBGL)) : "";
-    this.level = !touch && SMALL.test(chip) ? 1 : 0;
+    this.level = !touch && SMALL.test(chip) ? 2 : 0;
     this.ratio = Math.min(devicePixelRatio, LEVELS[this.level].ratio);
 
     const { bill } = o;
@@ -195,10 +200,13 @@ export class World {
     o.onLoad?.(0.6);
     const make = (vertexShader: string, fragmentShader: string) =>
       new ShaderMaterial({ uniforms: this.shared, vertexShader, fragmentShader });
-    const paper = new Mesh(ground(touch ? 0.6 : 1), make(PAPER_VERTEX, PAPER_FRAGMENT));
+    const paper = new Mesh(ground(), make(PAPER_VERTEX, PAPER_FRAGMENT));
     this.glass = new Mesh(lens(), make(GLASS_VERTEX, GLASS_FRAGMENT));
     this.frameRing = new Mesh(ring(), make(RING_VERTEX, RING_FRAGMENT));
     const air = new Mesh(new PlaneGeometry(2, 2), make(AIR_VERTEX, AIR_FRAGMENT));
+    // Front to back, so that nothing is worked out behind the lens.
+    this.frameRing.renderOrder = -2;
+    this.glass.renderOrder = -1;
     air.renderOrder = 1;
     for (const m of [paper, this.glass, this.frameRing, air]) {
       m.frustumCulled = false;
@@ -277,7 +285,10 @@ export class World {
       this.lean.lerp(this.pointer, 1 - Math.exp(-dt * 3));
       this.adapt(dt);
     }
-    this.draw();
+    // With nothing but the lens's slow drift to show, every other frame is enough.
+    const calm = Math.abs(this.goal - this.time) < 1e-4 && this.lean.distanceToSquared(this.pointer) < 1e-5;
+    this.skipped = calm && !this.skipped;
+    if (!this.skipped) this.draw();
     this.frame = this.still ? 0 : requestAnimationFrame(this.tick);
   };
 
@@ -334,6 +345,9 @@ export class World {
       camera.position.x += right;
       this.look.x += right;
       this.look.y += up;
+    } else if (camera.aspect < 1.6) {
+      // The scene is laid out for a window of 16 by 10. A squarer one stands back to keep its width.
+      camera.position.sub(this.look).multiplyScalar(1.6 / camera.aspect).add(this.look);
     }
     camera.lookAt(this.look);
     camera.updateMatrixWorld();
